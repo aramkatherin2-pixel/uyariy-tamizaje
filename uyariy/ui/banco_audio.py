@@ -271,7 +271,7 @@ class BancoAudio(BoxLayout):
         # perilla de enmascaramiento (canal 2)
         der = BoxLayout(orientation="vertical", spacing=dp(3), size_hint_x=None, width=dp(170))
         der.add_widget(serigrafia("ENMASCARAMIENTO  ·  CANAL 2"))
-        self.perilla_enm = Perilla(lambda paso: self._cambiar_enm_nivel(5 * paso))
+        self.perilla_enm = Perilla(lambda paso: self._cambiar_enm_nivel(5 * paso), maximo=S.MAX_ENMASCARAMIENTO)
         der.add_widget(self.perilla_enm)
         fila_em = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(28))
         for t, d in [("EM -5", -5), ("EM +5", 5)]:

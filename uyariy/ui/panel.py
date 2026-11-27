@@ -2,8 +2,10 @@
 Piezas del panel físico del audiómetro (estilo Interacoustics AD629 / AC40):
 - Tecla: botón con su luz LED encima (verde = activo).
 - GrupoTeclas: teclas de selección única (oído, estímulo, presentación...).
-- Perilla: perilla giratoria; cada "clic" de giro (18°) es un paso de 5 dB.
-  Muestra el nivel actual en su centro (número grande + unidad) y una escala de marcas alrededor.
+- Perilla: perilla giratoria; cada "clic" de giro (10°) es un paso de 5 dB.
+  La flecha blanca apunta al nivel actual sobre una escala de 270° (como un dial real):
+  se mueve al girar la perilla y también al usar los botones -10/-5/+5/+10.
+  En el centro muestra el nivel (número grande + unidad).
 - BotonRedondo: el "Tone Switch" plateado para presentar el tono.
 """
 import math
@@ -103,17 +105,19 @@ class GrupoTeclas:
 class Perilla(Widget):
     """Perilla giratoria. Girar a la derecha = subir. al_girar(pasos) recibe +1 / -1 por cada clic."""
 
-    GRADOS_POR_PASO = 18
+    GRADOS_POR_PASO = 10        # grados de giro del dedo por cada paso de 5 dB
+    ARCO = 270                  # la escala va de -135° (mínimo) a +135° (máximo)
 
-    def __init__(self, al_girar, color=(0.17, 0.18, 0.20, 1), **kw):
+    def __init__(self, al_girar, minimo=-10, maximo=120, paso_db=5, color=(0.17, 0.18, 0.20, 1), **kw):
         super().__init__(**kw)
         self.al_girar = al_girar
-        self.angulo = 0.0               # ángulo visual de la marca
+        self.minimo, self.maximo, self.paso_db = minimo, maximo, paso_db
+        self.angulo = -self.ARCO / 2    # ángulo de la flecha (0 = arriba, positivo = horario)
         self._acumulado = 0.0
         self._previo = None
         with self.canvas:
             Color(*TINTA_PLACA)
-            self._escala = [Line(width=dp(1.2)) for _ in range(360 // self.GRADOS_POR_PASO)]
+            self._escala = [Line(width=dp(1.2)) for _ in range(int((maximo - minimo) // paso_db) + 1)]
             Color(0.72, 0.73, 0.74, 1)
             self._aro = Ellipse()
             Color(*color)
@@ -128,10 +132,19 @@ class Perilla(Widget):
         self._valor, self._unidad, self._activo = "", "", True
         self.bind(pos=self._dibujar, size=self._dibujar)
 
+    def angulo_de(self, nivel):
+        """Ángulo de la flecha para un nivel en dB."""
+        n = max(self.minimo, min(float(nivel), self.maximo))
+        return -self.ARCO / 2 + (n - self.minimo) / (self.maximo - self.minimo) * self.ARCO
+
     def mostrar(self, valor, unidad="", activo=True):
-        """Escribe el nivel en el centro de la perilla (activo=False lo muestra en gris)."""
+        """Escribe el nivel en el centro y mueve la flecha a ese nivel (activo=False lo muestra en gris)."""
         self._valor, self._unidad, self._activo = str(valor), unidad, activo
-        self._texto_valor()
+        try:
+            self.angulo = self.angulo_de(float(valor))
+        except ValueError:
+            pass
+        self._dibujar()
 
     def _texto_valor(self):
         r = min(self.width, self.height) / 2
@@ -154,9 +167,10 @@ class Perilla(Widget):
         # la marca queda en el borde, para dejar libre el centro donde va el número
         self._marca.points = [cx + math.cos(a) * r2 * 0.80, cy + math.sin(a) * r2 * 0.80,
                               cx + math.cos(a) * r2 * 0.97, cy + math.sin(a) * r2 * 0.97]
-        for i, linea in enumerate(self._escala):          # marcas de la escala alrededor (una por clic)
-            b = math.radians(90 - i * self.GRADOS_POR_PASO)
-            largo = dp(7) if i % 5 == 0 else dp(4)
+        for i, linea in enumerate(self._escala):          # escala: una marca cada 5 dB, larga cada 20 dB
+            nivel = self.minimo + i * self.paso_db
+            b = math.radians(90 - self.angulo_de(nivel))
+            largo = dp(8) if nivel % 20 == 0 else dp(4)
             linea.points = [cx + math.cos(b) * (r + dp(2)), cy + math.sin(b) * (r + dp(2)),
                             cx + math.cos(b) * (r + dp(2) + largo), cy + math.sin(b) * (r + dp(2) + largo)]
         self.lbl_valor.size = (r2 * 1.5, r2 * 1.2)
@@ -197,8 +211,7 @@ class Perilla(Widget):
         return super().on_touch_up(touch)
 
     def girar(self, paso):
-        self.angulo = (self.angulo + paso * self.GRADOS_POR_PASO) % 360
-        self._dibujar()
+        # la flecha la mueve mostrar() cuando la pantalla actualiza el nivel
         self.al_girar(paso)
 
 
