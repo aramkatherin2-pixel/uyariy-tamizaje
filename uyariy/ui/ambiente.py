@@ -7,8 +7,8 @@ semáforo (verde / ámbar / rojo). El resultado viaja con la evaluación y sale 
 el informe PDF.
 
 Abajo hay un ajuste del micrófono: si se tiene un sonómetro, se mide a la vez con
-los dos equipos y se escribe la lectura del sonómetro; la app corrige su valor y
-lo guarda en microfono.json (propio de cada tableta o laptop).
+los dos equipos y se pone la lectura del sonómetro con botones - / +; la app corrige
+su valor y lo guarda en microfono.json (propio de cada tableta o laptop).
 """
 import os
 
@@ -147,13 +147,23 @@ class PantallaAmbiente(Screen):
                                   size_hint_y=None, height=dp(40))
         self.btn_ajuste.bind(on_release=lambda *_: self._mostrar_ajuste(not self.ajuste_abierto))
         der.add_widget(self.btn_ajuste)
-        self.caja_ajuste = BoxLayout(orientation="vertical", spacing=dp(6), size_hint_y=None, height=0, opacity=0)
-        self.campo_sonometro = E.campo(pista="Lectura del sonómetro, dB(A)", input_filter="float")
+        # el ajuste se agrega o se quita de la columna (si solo se oculta, sus botones invisibles tapan a los demás)
+        self.der = der
+        self.caja_ajuste = BoxLayout(orientation="vertical", spacing=dp(6), size_hint_y=None, height=dp(130))
+        # lectura del sonómetro con botones - / + (sin teclado: en la tableta el campo de texto no respondía)
+        self.lectura = 40.0
+        self.lbl_lectura = Label(text="40.0 dB(A)", font_size="22sp", bold=True, color=E.BLANCO,
+                                 size_hint_y=None, height=dp(34))
+        botones = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(40))
+        for paso in (-1, -0.1, 0.1, 1):
+            b = E.boton(f"{paso:+g}", E.GRIS_BTN, font_size="15sp")
+            b.bind(on_release=lambda _b, p=paso: self._cambiar_lectura(p))
+            botones.add_widget(b)
         self.btn_aplicar = E.boton("Aplicar ajuste", E.AZUL, font_size="14sp", size_hint_y=None, height=dp(38))
         self.btn_aplicar.bind(on_release=self._aplicar_ajuste)
-        self.caja_ajuste.add_widget(self.campo_sonometro)
+        self.caja_ajuste.add_widget(self.lbl_lectura)
+        self.caja_ajuste.add_widget(botones)
         self.caja_ajuste.add_widget(self.btn_aplicar)
-        der.add_widget(self.caja_ajuste)
         cuerpo.add_widget(der)
         raiz.add_widget(cuerpo)
 
@@ -296,31 +306,32 @@ class PantallaAmbiente(Screen):
         self._parar()
 
     # ------------------------------------------------------------ ajuste con sonómetro
+    def _cambiar_lectura(self, paso):
+        self.lectura = round(min(120.0, max(20.0, self.lectura + paso)), 1)
+        self.lbl_lectura.text = f"{self.lectura:.1f} dB(A)"
+
     def _mostrar_ajuste(self, abrir):
         self.ajuste_abierto = abrir
-        self.caja_ajuste.height = dp(84) if abrir else 0
-        self.caja_ajuste.opacity = 1 if abrir else 0
-        self.caja_ajuste.disabled = not abrir
+        if abrir and self.caja_ajuste.parent is None:
+            self.der.add_widget(self.caja_ajuste)
+        elif not abrir and self.caja_ajuste.parent is not None:
+            self.der.remove_widget(self.caja_ajuste)
         if abrir:
+            if self.resultado:                      # parte del valor que midió la app
+                self.lectura = round(self.resultado["leq"], 1)
+                self._cambiar_lectura(0)
             self.lbl_mensaje.text = ("Mida el ruido con la app y, al mismo tiempo y en el mismo lugar, con el "
-                                     "sonómetro (ponderación A). Escriba la lectura del sonómetro y aplique.")
+                                     "sonómetro (ponderación A). Con los botones - / + ponga la lectura del "
+                                     "sonómetro y presione Aplicar ajuste.")
 
     def _aplicar_ajuste(self, *_):
         if not self.resultado:
             self.lbl_mensaje.text = "[color=ffc35a]Primero haga una medición con la app.[/color]"
             return
-        try:
-            lectura = float(self.campo_sonometro.text.replace(",", "."))
-        except ValueError:
-            self.lbl_mensaje.text = "[color=ffc35a]Escriba la lectura del sonómetro, por ejemplo 45.5[/color]"
-            return
-        if not 20 <= lectura <= 120:
-            self.lbl_mensaje.text = "[color=ffc35a]La lectura debe estar entre 20 y 120 dB(A).[/color]"
-            return
+        lectura = self.lectura
         corr, _ = R.cargar_ajuste(self.ruta_ajuste)
         nueva = R.nueva_correccion(corr, self.resultado["leq"], lectura)
         R.guardar_ajuste(self.ruta_ajuste, nueva, True)
-        self.campo_sonometro.text = ""
         self._mostrar_ajuste(False)
         self._texto_mic()
         self.lbl_mensaje.text = (f"Ajuste guardado (corrección {nueva:.1f} dB). Repita la medición para "
