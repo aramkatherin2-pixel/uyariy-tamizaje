@@ -3,6 +3,7 @@ Piezas del panel físico del audiómetro (estilo Interacoustics AD629 / AC40):
 - Tecla: botón con su luz LED encima (verde = activo).
 - GrupoTeclas: teclas de selección única (oído, estímulo, presentación...).
 - Perilla: perilla giratoria; cada "clic" de giro (18°) es un paso de 5 dB.
+  Muestra el nivel actual en su centro (número grande + unidad) y una escala de marcas alrededor.
 - BotonRedondo: el "Tone Switch" plateado para presentar el tono.
 """
 import math
@@ -111,6 +112,8 @@ class Perilla(Widget):
         self._acumulado = 0.0
         self._previo = None
         with self.canvas:
+            Color(*TINTA_PLACA)
+            self._escala = [Line(width=dp(1.2)) for _ in range(360 // self.GRADOS_POR_PASO)]
             Color(0.72, 0.73, 0.74, 1)
             self._aro = Ellipse()
             Color(*color)
@@ -119,10 +122,26 @@ class Perilla(Widget):
             self._brillo = Line(width=dp(1.4))
             Color(0.95, 0.95, 0.95, 1)
             self._marca = Line(width=dp(3), cap="round")
+        # número del nivel actual en el centro de la perilla
+        self.lbl_valor = Label(text="", markup=True, halign="center", valign="middle", color=(1, 1, 1, 1))
+        self.add_widget(self.lbl_valor)
+        self._valor, self._unidad, self._activo = "", "", True
         self.bind(pos=self._dibujar, size=self._dibujar)
 
-    def _centro_radio(self):
+    def mostrar(self, valor, unidad="", activo=True):
+        """Escribe el nivel en el centro de la perilla (activo=False lo muestra en gris)."""
+        self._valor, self._unidad, self._activo = str(valor), unidad, activo
+        self._texto_valor()
+
+    def _texto_valor(self):
         r = min(self.width, self.height) / 2
+        grande, chico = max(r * 0.42, 10), max(r * 0.17, 7)
+        col = "ffffff" if self._activo else "8a96a3"
+        self.lbl_valor.text = (f"[color={col}][b][size={grande:.0f}]{self._valor}[/size][/b]\n"
+                               f"[size={chico:.0f}]{self._unidad}[/size][/color]")
+
+    def _centro_radio(self):
+        r = min(self.width, self.height) / 2 - dp(10)      # deja espacio para la escala de marcas
         return self.center_x, self.center_y, r
 
     def _dibujar(self, *_):
@@ -132,8 +151,18 @@ class Perilla(Widget):
         self._cuerpo.pos, self._cuerpo.size = (cx - r2, cy - r2), (2 * r2, 2 * r2)
         self._brillo.circle = (cx, cy, r2 * 0.80)
         a = math.radians(90 - self.angulo)
-        self._marca.points = [cx + math.cos(a) * r2 * 0.45, cy + math.sin(a) * r2 * 0.45,
-                              cx + math.cos(a) * r2 * 0.85, cy + math.sin(a) * r2 * 0.85]
+        # la marca queda en el borde, para dejar libre el centro donde va el número
+        self._marca.points = [cx + math.cos(a) * r2 * 0.80, cy + math.sin(a) * r2 * 0.80,
+                              cx + math.cos(a) * r2 * 0.97, cy + math.sin(a) * r2 * 0.97]
+        for i, linea in enumerate(self._escala):          # marcas de la escala alrededor (una por clic)
+            b = math.radians(90 - i * self.GRADOS_POR_PASO)
+            largo = dp(7) if i % 5 == 0 else dp(4)
+            linea.points = [cx + math.cos(b) * (r + dp(2)), cy + math.sin(b) * (r + dp(2)),
+                            cx + math.cos(b) * (r + dp(2) + largo), cy + math.sin(b) * (r + dp(2) + largo)]
+        self.lbl_valor.size = (r2 * 1.5, r2 * 1.2)
+        self.lbl_valor.text_size = self.lbl_valor.size
+        self.lbl_valor.center = (cx, cy)
+        self._texto_valor()
 
     def _angulo_toque(self, touch):
         cx, cy, _ = self._centro_radio()

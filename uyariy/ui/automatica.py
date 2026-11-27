@@ -7,6 +7,8 @@ Controles de calidad:
   - Pruebas trampa: algunas presentaciones son en silencio (detecta respuestas falsas).
   - Toques fuera de tiempo: se cuentan como falsas alarmas.
   - Re-test a 1 kHz al final de cada oído (consistencia test-retest).
+Orden de los oídos: se empieza por el oído que oye mejor (ASHA, 2005). Por defecto se
+elige según el "Oído con más dificultad" del registro, y el evaluador puede cambiarlo.
 El botón NO cambia de color mientras suena el tono, para no dar pistas visuales.
 """
 import random
@@ -42,6 +44,7 @@ class PantallaAutomatica(Screen):
         self.al_terminar = al_terminar          # función(umbrales, info_fiabilidad)
         self.al_volver = al_volver
         self.protocolo = "rapido"
+        self.primero = "D"                      # oído con el que empieza la prueba
         self.azar = random.Random()
         self._reiniciar_datos()
 
@@ -78,13 +81,17 @@ class PantallaAutomatica(Screen):
         ctrl = BoxLayout(size_hint_y=None, height=dp(62), spacing=dp(8))
         self.grupo_prot = GrupoOpciones("PROTOCOLO", [("rapido", "Rápido (4 frec.)"),
                                                       ("completo", "Completo (8 frec.)")],
-                                        "rapido", self._cambiar_protocolo, size_hint_x=0.34)
+                                        "rapido", self._cambiar_protocolo, size_hint_x=0.28)
         ctrl.add_widget(self.grupo_prot)
-        self.btn_inicio = boton("INICIAR", VERDE, font_size="20sp", bold=True, size_hint_x=0.22)
+        self.grupo_oido = GrupoOpciones("EMPEZAR POR EL OÍDO", [("D", "Derecho"), ("I", "Izquierdo")],
+                                        "D", self._cambiar_primero, colores={"D": ROJO, "I": AZUL},
+                                        size_hint_x=0.20)
+        ctrl.add_widget(self.grupo_oido)
+        self.btn_inicio = boton("INICIAR", VERDE, font_size="20sp", bold=True, size_hint_x=0.16)
         self.btn_inicio.bind(on_release=self._iniciar_o_pausar)
-        self.btn_terminar = boton("Terminar y revisar  >", AZUL, font_size="17sp", bold=True, size_hint_x=0.26)
+        self.btn_terminar = boton("Terminar y revisar  >", AZUL, font_size="17sp", bold=True, size_hint_x=0.22)
         self.btn_terminar.bind(on_release=lambda *_: self._finalizar())
-        b_reiniciar = boton("Reiniciar", GRIS_BTN, size_hint_x=0.18)
+        b_reiniciar = boton("Reiniciar", GRIS_BTN, size_hint_x=0.14)
         b_reiniciar.bind(on_release=lambda *_: self._reiniciar())
         for w in (self.btn_inicio, self.btn_terminar, b_reiniciar):
             ctrl.add_widget(w)
@@ -111,6 +118,9 @@ class PantallaAutomatica(Screen):
         self._eventos = []
 
     def preparar(self, paciente):
+        # empieza por el oído que oye mejor: si el paciente refiere dificultad en el derecho,
+        # se empieza por el izquierdo; en los demás casos (izquierdo, ambos, ninguno), por el derecho
+        self.primero = "I" if paciente.get("oido_dificultad", "") == "Derecho" else "D"
         self._reiniciar()
         nombre = f"{paciente.get('nombres', '')} {paciente.get('ap_paterno', '')}".strip()
         self.lbl_titulo.text = (f"[b]Audiometría automática[/b]  ·  Hughson-Westlake (2 de 3)  ·  "
@@ -118,10 +128,11 @@ class PantallaAutomatica(Screen):
 
     def _armar_cola(self):
         frecs = PROTOCOLOS[self.protocolo]
-        self.cola = [(o, f, False) for o in ("D", "I") for f in frecs]
+        orden = (self.primero, "I" if self.primero == "D" else "D")
+        self.cola = [(o, f, False) for o in orden for f in frecs]
         # re-test de 1 kHz al final de cada oído
-        self.cola.insert(len(frecs), ("D", 1000, True))
-        self.cola.append(("I", 1000, True))
+        self.cola.insert(len(frecs), (orden[0], 1000, True))
+        self.cola.append((orden[1], 1000, True))
 
     # ------------------------------------------------------------ control
     def _cambiar_protocolo(self, p):
@@ -129,6 +140,14 @@ class PantallaAutomatica(Screen):
             self.protocolo = p
             if hasattr(self, "btn_inicio"):      # la pantalla ya está construida
                 self._mostrar()
+
+    def _cambiar_primero(self, o):
+        if self.estado == "listo":
+            self.primero = o
+            if hasattr(self, "btn_inicio"):      # la pantalla ya está construida
+                self._mostrar()
+        elif hasattr(self, "grupo_oido") and o != self.primero:
+            self.grupo_oido.elegir(self.primero)  # iniciada la prueba no se cambia el orden
 
     def _iniciar_o_pausar(self, *_):
         if self.estado == "listo":
@@ -150,6 +169,7 @@ class PantallaAutomatica(Screen):
         self.motor.detener()
         self._reiniciar_datos()
         self.grupo_prot.elegir(self.protocolo)    # el botón marcado coincide con el protocolo real
+        self.grupo_oido.elegir(self.primero)
         self._mostrar()
 
     def _salir(self):
@@ -267,8 +287,9 @@ class PantallaAutomatica(Screen):
         total = len(PROTOCOLOS[self.protocolo]) * 2 + 2
         hechos = total - len(self.cola) - (1 if self.actual else 0)
         if self.estado == "listo":
-            t, c = ("Explique al paciente: «Toque el botón cada vez que escuche un sonido, aunque sea muy suave». "
-                    "Luego presione INICIAR."), PANEL
+            lado = "DERECHO" if self.primero == "D" else "IZQUIERDO"
+            t, c = (f"Se empieza por el oído {lado}. Explique: «Toque el botón cada vez que escuche un sonido, "
+                    "aunque sea muy suave». Luego presione INICIAR."), PANEL
         elif self.estado == "fin":
             t, c = "Prueba terminada. Presione «Terminar y revisar» para ver y guardar el resultado.", VERDE
         else:
@@ -285,7 +306,7 @@ class PantallaAutomatica(Screen):
         self.btn_inicio.background_color = AZUL if self.estado == "corriendo" else (VERDE if self.estado != "fin"
                                                                                      else GRIS_BTN)
         # el protocolo solo se puede cambiar antes de iniciar
-        for b in self.grupo_prot.botones.values():
+        for b in list(self.grupo_prot.botones.values()) + list(self.grupo_oido.botones.values()):
             b.background_disabled_normal = b.background_disabled_down = ""
             b.disabled = self.estado != "listo"
         ok, msj = fiabilidad(self.trampas, self.falsos_trampa, self.falsos_fuera, list(self.retest.values()))

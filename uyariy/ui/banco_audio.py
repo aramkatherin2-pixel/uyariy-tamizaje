@@ -200,39 +200,40 @@ class BancoAudio(BoxLayout):
         self.add_widget(bisel)
 
         # ----- placa del equipo
-        placa = BoxLayout(size_hint_y=None, height=dp(286), padding=(dp(14), dp(10)), spacing=dp(14))
+        # placa más baja (antes 286 dp) para que los audiogramas se vean grandes
+        placa = BoxLayout(size_hint_y=None, height=dp(206), padding=(dp(12), dp(6)), spacing=dp(12))
         fondo(placa, PLACA)
 
         # perilla de intensidad (canal 1)
-        izq = BoxLayout(orientation="vertical", spacing=dp(4), size_hint_x=None, width=dp(190))
+        izq = BoxLayout(orientation="vertical", spacing=dp(3), size_hint_x=None, width=dp(170))
         izq.add_widget(serigrafia("INTENSIDAD  ·  CANAL 1 (dB HL)"))
         self.perilla_nivel = Perilla(self._girar_nivel)
         izq.add_widget(self.perilla_nivel)
-        fila = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(34))
+        fila = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(28))
         for t, d in [("-10", -10), ("-5", -5), ("+5", 5), ("+10", 10)]:
-            b = Tecla(t, led=False, tam="14sp")
+            b = Tecla(t, led=False, tam="13sp")
             b.bind(on_release=lambda _b, d=d: self._cambiar_nivel(d))
             fila.add_widget(b)
         izq.add_widget(fila)
         placa.add_widget(izq)
 
         # tone switch
-        tono = BoxLayout(orientation="vertical", spacing=dp(4), size_hint_x=None, width=dp(130))
+        tono = BoxLayout(orientation="vertical", spacing=dp(3), size_hint_x=None, width=dp(110))
         tono.add_widget(serigrafia("TONE SWITCH"))
         ancla = AnchorLayout()
-        self.tone_switch = BotonRedondo(size_hint=(None, None), size=(dp(112), dp(112)))
+        self.tone_switch = BotonRedondo(size_hint=(None, None), size=(dp(88), dp(88)))
         self.tone_switch.bind(on_release=self._presentar)
         ancla.add_widget(self.tone_switch)
         tono.add_widget(ancla)
-        self.lbl_tono = serigrafia("PRESENTAR", dp(34), "14sp")
+        self.lbl_tono = serigrafia("PRESENTAR", dp(26), "13sp")
         tono.add_widget(self.lbl_tono)
         placa.add_widget(tono)
 
         # teclas centrales
-        centro = BoxLayout(orientation="vertical", spacing=dp(8))
+        centro = BoxLayout(orientation="vertical", spacing=dp(4))
         self.grupo_tipo = GrupoTeclas([("tono", "Tono"), ("warble", "Warble"), ("nbn", "Ruido NB"),
-                                       ("banda_ancha", "Banda ancha")], "tono", self._cambiar_tipo, tam="14sp")
-        f_menos, f_mas = Tecla("Frec  -", tam="15sp"), Tecla("Frec  +", tam="15sp")
+                                       ("banda_ancha", "Banda ancha")], "tono", self._cambiar_tipo, tam="13sp")
+        f_menos, f_mas = Tecla("Frec  -", tam="13sp"), Tecla("Frec  +", tam="13sp")
         f_menos.bind(on_release=lambda *_: self._mover_frecuencia(-1))
         f_mas.bind(on_release=lambda *_: self._mover_frecuencia(1))
         fila1 = BoxLayout(spacing=dp(12))
@@ -241,24 +242,24 @@ class BancoAudio(BoxLayout):
         centro.add_widget(fila1)
 
         self.grupo_oido = GrupoTeclas([("D", "Derecho"), ("I", "Izquierdo"), ("DI", "Binaural")], "D",
-                                      self._cambiar_oido, colores={"D": ROJO_D, "I": AZUL_I}, tam="14sp")
+                                      self._cambiar_oido, colores={"D": ROJO_D, "I": AZUL_I}, tam="13sp")
         self.grupo_modo = GrupoTeclas([("pulso", "Pulso 1 s"), ("pulsado", "Pulsado"), ("continuo", "Continuo")],
-                                      "pulso", self._cambiar_modo, tam="14sp")
+                                      "pulso", self._cambiar_modo, tam="13sp")
         fila2 = BoxLayout(spacing=dp(12))
         fila2.add_widget(bloque("OÍDO", self.grupo_oido.teclas.values(), 3))
         fila2.add_widget(bloque("PRESENTACIÓN", self.grupo_modo.teclas.values(), 3))
         centro.add_widget(fila2)
 
-        store = Tecla("GUARDAR\nUMBRAL", AMARILLO, (0.20, 0.17, 0.05, 1), tam="13sp")
+        store = Tecla("GUARDAR UMBRAL", AMARILLO, (0.20, 0.17, 0.05, 1), tam="12sp")
         store.bind(on_release=lambda *_: self._guardar_umbral(nr=False))
-        no_resp = Tecla("Sin\nrespuesta", tam="13sp")
+        no_resp = Tecla("Sin respuesta", tam="12sp")
         no_resp.bind(on_release=lambda *_: self._guardar_umbral(nr=True))
-        borrar = Tecla("Borrar\npunto", tam="13sp")
+        borrar = Tecla("Borrar punto", tam="12sp")
         borrar.bind(on_release=self._borrar_umbral)
-        self.mask = {"nbn": Tecla("Mask NB", tam="14sp"), "banda_ancha": Tecla("Mask BA", tam="14sp")}
+        self.mask = {"nbn": Tecla("Mask NB", tam="13sp"), "banda_ancha": Tecla("Mask BA", tam="13sp")}
         for tipo, t in self.mask.items():
             t.bind(on_release=lambda _t, tipo=tipo: self._alternar_mask(tipo))
-        parar = Tecla("PARAR", ROJO_D, tam="16sp")
+        parar = Tecla("PARAR", ROJO_D, tam="15sp")
         parar.bind(on_release=lambda *_: self._parar())          # botón de pánico: corta todo el sonido
         fila3 = BoxLayout(spacing=dp(12))
         fila3.add_widget(bloque("UMBRAL", [store, no_resp, borrar], 3))
@@ -268,13 +269,13 @@ class BancoAudio(BoxLayout):
         placa.add_widget(centro)
 
         # perilla de enmascaramiento (canal 2)
-        der = BoxLayout(orientation="vertical", spacing=dp(4), size_hint_x=None, width=dp(190))
+        der = BoxLayout(orientation="vertical", spacing=dp(3), size_hint_x=None, width=dp(170))
         der.add_widget(serigrafia("ENMASCARAMIENTO  ·  CANAL 2"))
         self.perilla_enm = Perilla(lambda paso: self._cambiar_enm_nivel(5 * paso))
         der.add_widget(self.perilla_enm)
-        fila_em = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(34))
+        fila_em = BoxLayout(spacing=dp(4), size_hint_y=None, height=dp(28))
         for t, d in [("EM -5", -5), ("EM +5", 5)]:
-            b = Tecla(t, led=False, tam="14sp")
+            b = Tecla(t, led=False, tam="13sp")
             b.bind(on_release=lambda _b, d=d: self._cambiar_enm_nivel(d))
             fila_em.add_widget(b)
         der.add_widget(fila_em)
@@ -531,6 +532,10 @@ class BancoAudio(BoxLayout):
                              f"[size=11sp]Canal 2 · apagado ({self.enm.dbem:.0f})[/size]")
         for tipo, t in self.mask.items():
             t.encender(self.enm.activo and self.enm.tipo == tipo)
+        # números en el centro de las perillas
+        self.perilla_nivel.mostrar(f"{self.est.dbhl:.0f}", "dB HL")
+        self.perilla_enm.mostrar(f"{self.enm.dbem:.0f}", "dB EM" if self.enm.activo else "EM apagado",
+                                 self.enm.activo)
         for o in ("D", "I"):
             cursor = (self.est.frecuencia, self.est.dbhl) if self.est.oido in (o, "DI") else None
             self.audiogramas[o].actualizar(self.umbrales[o], cursor, self.est.tipo)
