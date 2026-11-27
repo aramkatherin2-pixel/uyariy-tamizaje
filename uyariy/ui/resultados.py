@@ -16,6 +16,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 from kivy.uix.togglebutton import ToggleButton
 
+from ..audio.ruido import texto_informe
 from ..clinica import clasificacion as C
 from ..clinica import interpretacion as I
 from ..informe import archivos as A
@@ -125,6 +126,9 @@ class PantallaResultados(Screen):
         self.incompleto, self.confirmar_incompleto = False, False
         self.btn_abrir.disabled = self.btn_compartir.disabled = True
         anteriores = datos.get("observaciones_evaluador", [])
+        amb = datos.get("ambiente") or {}
+        if not anteriores and amb.get("estado") in ("ambar", "rojo"):
+            anteriores = ["Ambiente ruidoso"]           # se marca solo; el evaluador puede quitarlo
         for t, b in self.obs.items():
             b.state = "down" if t in anteriores else "normal"
         self.nota.text = datos.get("nota_evaluador", "")
@@ -158,6 +162,10 @@ class PantallaResultados(Screen):
         if ama["binaural"] is not None:
             t.append(f"Discapacidad binaural (AMA/AAO-1979): [b]{ama['binaural']:.1f} %[/b]"
                      + ("  [color=8fa0b0](3 kHz estimado)[/color]" if ama["estimado"] else ""))
+        amb = self.datos.get("ambiente")
+        if amb and amb.get("leq") is not None:
+            col = {"verde": "5fd38d", "ambar": "ffc35a", "rojo": "ff8a80"}.get(amb.get("estado"), "cfd8dc")
+            t.append(f"[color={col}]{texto_informe(amb)}[/color]")
         t.append("\n[b]INTERPRETACIÓN AUTOMÁTICA[/b]")
         hallazgos = [f"Oído {'derecho' if o == 'D' else 'izquierdo'}: {p}" for o in ("D", "I")
                      for p in r["patrones"][o]]

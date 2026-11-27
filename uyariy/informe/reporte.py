@@ -10,6 +10,7 @@ import json
 import math
 from datetime import datetime
 
+from ..audio.ruido import texto_informe
 from .. import __version__
 from ..clinica import clasificacion as C
 from ..clinica import interpretacion as I
@@ -232,12 +233,12 @@ class Informe:
 
     def _observaciones(self):
         self._titulo_seccion("Observaciones del evaluador")
-        lineas = []
+        lineas = [texto_informe(self.extra.get("ambiente"))]
         if self.observaciones:
             lineas.append("  ·  ".join(self.observaciones))
         if self.nota:
             lineas.append(f"«{self.nota}»")
-        self._vinetas(lineas or ["Ninguna."])
+        self._vinetas(lineas)
 
     def _recomendaciones(self):
         self._titulo_seccion("Recomendaciones")

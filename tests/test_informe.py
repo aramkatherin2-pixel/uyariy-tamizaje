@@ -43,3 +43,16 @@ def test_generar_informe(tmp_path):
     datos = open(ruta, "rb").read()
     assert datos.startswith(b"%PDF") and len(datos) > 2000
     assert len(verif) == 9
+
+def test_informe_incluye_el_ruido_ambiental(tmp_path):
+    import re
+    extra = {"ambiente": {"leq": 46.2, "lmax": 52.0, "estado": "verde", "calibrado": False}}
+    ruta, _ = generar_informe(str(tmp_path / "con_ruido.pdf"), PACIENTE, "UY-2026-000020", UMB, extra)
+    datos = open(ruta, "rb").read()
+    textos = b""
+    for bloque in re.findall(rb"stream\n(.*?)\nendstream", datos, re.S):
+        try:
+            textos += zlib.decompress(bloque)
+        except zlib.error:
+            pass
+    assert "Ruido ambiental: Leq 46.2 dB\\(A\\)".encode("cp1252") in textos   # el PDF escapa los paréntesis

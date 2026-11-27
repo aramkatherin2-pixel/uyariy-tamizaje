@@ -1,8 +1,7 @@
 """
 Pantalla 1: Registro del paciente.
 
-Datos personales, procedencia, datos de la evaluación, antecedentes y
-consentimiento. Valida, guarda en SQLite y pasa a la audiometría.
+Datos personales, procedencia, datos de la evaluación y consentimiento. Valida, guarda en SQLite y pasa a la audiometría.
 """
 from datetime import datetime
 
@@ -61,28 +60,12 @@ class PantallaRegistro(Screen):
         E.fondo(raiz, E.CLARO)
         raiz.add_widget(BarraPasos("Registro del paciente", 0))
 
-        # --------- contenido desplazable (2 columnas)
+        # --------- una sola ficha (todo a la vista, sin desplazarse en pantallas de tableta)
         scroll = ScrollView(do_scroll_x=False, bar_width=dp(6))
-        cuerpo = BoxLayout(orientation="horizontal", spacing=dp(14), padding=dp(14), size_hint_y=None)
-        izq = BoxLayout(orientation="vertical", spacing=dp(14), size_hint_y=None, size_hint_x=0.58)
-        der = BoxLayout(orientation="vertical", spacing=dp(14), size_hint_y=None, size_hint_x=0.42)
-        for col in (izq, der):
-            col.bind(minimum_height=col.setter("height"))
-        ajustar = lambda *_: setattr(cuerpo, "height", max(izq.height, der.height) + dp(28))
-        izq.bind(height=ajustar)
-        der.bind(height=ajustar)
-
-        izq.add_widget(self._tarjeta_personal())
-        izq.add_widget(self._tarjeta_procedencia())
-        izq.add_widget(self._tarjeta_evaluacion())
-        der.add_widget(self._tarjeta_antecedentes())
-        der.add_widget(self._tarjeta_consentimiento())
-        for col, ancho in ((izq, 0.58), (der, 0.42)):
-            caja = AnchorLayout(anchor_y="top", size_hint_x=ancho)   # columnas pegadas arriba
-            col.size_hint_x = 1
-            caja.add_widget(col)
-            cuerpo.add_widget(caja)
-        scroll.add_widget(cuerpo)
+        caja = BoxLayout(orientation="vertical", padding=(dp(14), dp(12)), size_hint_y=None)
+        caja.bind(minimum_height=caja.setter("height"))
+        caja.add_widget(self._ficha_unica())
+        scroll.add_widget(caja)
         raiz.add_widget(scroll)
 
         # --------- barra de acciones
@@ -108,6 +91,62 @@ class PantallaRegistro(Screen):
     def _actualizar_hora(self, *_):
         self.fecha_eval.text = datetime.now().strftime("%d/%m/%Y  %H:%M")
 
+    # ------------------------------------------------------------------ ficha única
+    def _seccion(self, titulo, color_hex):
+        return E.etiqueta(f"[color={color_hex}][b]{titulo}[/b][/color]", "14sp", E.GRIS, alto=dp(26))
+
+    def _fila(self, bloques, cols=4):
+        g = GridLayout(cols=cols, spacing=(dp(12), dp(2)), size_hint_y=None, height=dp(64))
+        for b in bloques:
+            g.add_widget(b)
+        return g
+
+    def _ficha_unica(self):
+        """Todos los datos del registro en una sola ficha de 4 columnas."""
+        # se crean los mismos campos que antes (no se quita ninguno)
+        self._tarjeta_personal()
+        self._tarjeta_procedencia()
+        self._tarjeta_evaluacion()
+        self._tarjeta_consentimiento()
+        for w in (self.nombres, self.ap_paterno, self.ap_materno, self.ci.parent, self.fecha_nac, self.edad,
+                  self.sexo, self.telefono, self.idioma, self.ocupacion, self.escolaridad, self.tutor,
+                  self.departamento, self.provincia, self.municipio, self.comunidad, self.fecha_eval,
+                  self.codigo, self.motivo, self.establecimiento, self.evaluador, self.audifonos,
+                  self.consent1, self.consent2):
+            if w.parent:                          # sacar cada campo de su tarjeta antigua
+                w.parent.remove_widget(w)
+        b = E.bloque
+        t = E.Tarjeta("Ficha del paciente", E.AZUL)
+        t.add_widget(self._seccion("DATOS PERSONALES", "c9353b"))
+        t.add_widget(self._fila([b("Nombre(s)", self.nombres, True), b("Apellido paterno", self.ap_paterno, True),
+                                 b("Apellido materno", self.ap_materno), b("C.I. / extensión", self._ci_caja, True)]))
+        t.add_widget(self._fila([b("Fecha de nacimiento", self.fecha_nac, True), b("Edad", self.edad),
+                                 b("Sexo", self.sexo, True), b("Teléfono / celular", self.telefono)]))
+        t.add_widget(self._fila([b("Idioma materno", self.idioma), b("Ocupación", self.ocupacion),
+                                 b("Escolaridad", self.escolaridad), b("Tutor (nombre y C.I.)", self.tutor)]))
+        t.add_widget(self._seccion("PROCEDENCIA", "e39a1f"))
+        t.add_widget(self._fila([b("Departamento", self.departamento), b("Provincia", self.provincia),
+                                 b("Municipio", self.municipio), b("Comunidad", self.comunidad)]))
+        t.add_widget(self._seccion("EVALUACIÓN", "2963c9"))
+        t.add_widget(self._fila([b("Fecha y hora", self.fecha_eval), b("Código de registro", self.codigo),
+                                 b("Motivo", self.motivo), b("Establecimiento de salud", self.establecimiento)]))
+        # oído con más dificultad (lo refiere el paciente): ocupa 2 columnas
+        self.oido = E.GrupoBotones([(o, o) for o in P.OIDO_DIFICULTAD], "oido",
+                                   colores={"Derecho": E.ROJO, "Izquierdo": E.AZUL})
+        fila = BoxLayout(spacing=dp(12), padding=(0, 0, dp(12), 0), size_hint_y=None, height=dp(64))
+        fila.add_widget(b("Evaluador", self.evaluador))
+        fila.add_widget(b("Audífonos / calibración", self.audifonos))
+        caja_oido = b("Oído con más dificultad (según el paciente)", self.oido)
+        caja_oido.size_hint_x = 2
+        fila.add_widget(caja_oido)
+        t.add_widget(fila)
+        t.add_widget(self._seccion("CONSENTIMIENTO INFORMADO  [color=c9353b]*[/color]", "5f6670"))
+        consent = BoxLayout(spacing=dp(12), size_hint_y=None, height=dp(32))
+        consent.add_widget(self.consent1)
+        consent.add_widget(self.consent2)
+        t.add_widget(consent)
+        return t
+
     # ------------------------------------------------------------------ tarjetas
     def _tarjeta_personal(self):
         t = E.Tarjeta("1. Datos personales", E.ROJO)
@@ -121,6 +160,7 @@ class PantallaRegistro(Screen):
         self.ci_ext = E.selector("LP", P.EXTENSIONES_CI, size_hint_x=None, width=dp(70))
         ci.add_widget(self.ci)
         ci.add_widget(self.ci_ext)
+        self._ci_caja = ci
         self.fecha_nac = E.campo(pista="dd/mm/aaaa")
         self.fecha_nac.bind(text=self._actualizar_edad)
         self.edad = E.campo(readonly=True)
@@ -171,24 +211,8 @@ class PantallaRegistro(Screen):
         t.add_widget(g)
         return t
 
-    def _tarjeta_antecedentes(self):
-        t = E.Tarjeta("4. Antecedentes y síntomas", E.VERDE)
-        g = GridLayout(cols=2, spacing=(dp(6), 0), size_hint_y=None)
-        g.bind(minimum_height=g.setter("height"))
-        self.casillas = [E.Casilla(a) for a in P.ANTECEDENTES]
-        for c in self.casillas:
-            g.add_widget(c)
-        t.add_widget(g)
-        t.add_widget(E.etiqueta("Oído con más dificultad"))
-        self.oido = E.GrupoBotones([(o, o) for o in P.OIDO_DIFICULTAD], "oido",
-                                   colores={"Derecho": E.ROJO, "Izquierdo": E.AZUL})
-        t.add_widget(self.oido)
-        self.observaciones = E.campo(pista="Observaciones (opcional)")
-        t.add_widget(E.bloque("Observaciones", self.observaciones))
-        return t
-
     def _tarjeta_consentimiento(self):
-        t = E.Tarjeta("5. Consentimiento informado", (0.40, 0.42, 0.46, 1))
+        t = E.Tarjeta("4. Consentimiento informado", (0.40, 0.42, 0.46, 1))
         self.consent1 = E.Casilla("El paciente (o tutor) acepta la evaluación y el registro de sus datos")
         self.consent2 = E.Casilla("Se explicó que es un tamizaje y no reemplaza el diagnóstico médico")
         t.add_widget(self.consent1)
@@ -214,18 +238,18 @@ class PantallaRegistro(Screen):
             "municipio": self.municipio.text, "comunidad": self.comunidad.text,
             "codigo": self.codigo.text, "motivo": self.motivo.text, "establecimiento": self.establecimiento.text,
             "evaluador": self.evaluador.text,
-            "antecedentes": [c.texto for c in self.casillas if c.activo],
-            "oido_dificultad": self.oido.valor or "", "observaciones": self.observaciones.text,
+            # la tarjeta "Antecedentes y síntomas" se quitó (queda solo el oído con más dificultad)
+            "antecedentes": [], "oido_dificultad": self.oido.valor or "", "observaciones": "",
             "consentimiento": self.consent1.activo and self.consent2.activo,
         }
 
     def limpiar(self):
         for w in (self.nombres, self.ap_paterno, self.ap_materno, self.ci, self.fecha_nac, self.telefono,
-                  self.ocupacion, self.tutor, self.provincia, self.municipio, self.comunidad, self.observaciones):
+                  self.ocupacion, self.tutor, self.provincia, self.municipio, self.comunidad):
             w.text = ""
         self.sexo.elegir(None)
         self.oido.elegir(None)
-        for c in self.casillas + [self.consent1, self.consent2]:
+        for c in (self.consent1, self.consent2):
             c.cb.active = False
         self.fecha_eval.text = datetime.now().strftime("%d/%m/%Y  %H:%M")
         self.codigo.text = self.bd.nuevo_codigo()
