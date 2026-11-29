@@ -38,6 +38,11 @@ jobs:
             .buildozer
           key: buildozer-v2-${{ hashFiles('buildozer.spec') }}
 
+      - name: Firma fija del APK (para poder ACTUALIZAR sin desinstalar)
+        run: |
+          mkdir -p ~/.android
+          cp uyariy-debug.keystore ~/.android/debug.keystore
+
       - name: Compilar el APK
         run: python ci_build.py
 
