@@ -46,6 +46,17 @@ jobs:
       - name: Compilar el APK
         run: python ci_build.py
 
+      - name: Firmar el APK con la llave fija del proyecto
+        run: |
+          APKSIGNER=$(ls ~/.buildozer/android/platform/android-sdk/build-tools/*/apksigner \
+                      /usr/local/lib/android/sdk/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          echo "Usando: $APKSIGNER"
+          for f in bin/*.apk; do
+            "$APKSIGNER" sign --ks uyariy-debug.keystore --ks-pass pass:android --key-pass pass:android \
+                              --ks-key-alias androiddebugkey --v4-signing-enabled false "$f"
+            "$APKSIGNER" verify --print-certs "$f" | head -3
+          done
+
       - name: Guardar el APK para descargar
         uses: actions/upload-artifact@v4
         with:
