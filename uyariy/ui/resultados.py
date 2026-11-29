@@ -93,7 +93,8 @@ class PantallaResultados(Screen):
         der.add_widget(rejilla)
         self.nota = TextInput(hint_text="Nota opcional (ej.: trabaja en carpintería sin protección)",
                               multiline=True, font_size="15sp", size_hint_y=None, height=dp(62),
-                              background_normal="", background_active="", background_color=(0.96, 0.97, 0.98, 1))
+                              background_normal="", background_active="", background_color=(0.96, 0.97, 0.98, 1),
+                              use_handles=False)
         der.add_widget(self.nota)
         cuerpo.add_widget(der)
         raiz.add_widget(cuerpo)

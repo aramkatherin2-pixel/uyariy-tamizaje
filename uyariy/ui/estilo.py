@@ -52,7 +52,8 @@ def campo(texto="", pista="", **kw):
     return TextInput(text=texto, hint_text=pista, multiline=False, font_size="16sp",
                      size_hint_y=None, height=dp(40), padding=(dp(10), dp(10)),
                      background_normal="", background_active="", background_color=CAMPO,
-                     foreground_color=TINTA, cursor_color=AZUL, write_tab=False, **kw)
+                     foreground_color=TINTA, cursor_color=AZUL, write_tab=False,
+                     use_handles=False, **kw)   # sin manijas de selección: en Android quedaban flotando
 
 
 def selector(texto, valores, **kw):

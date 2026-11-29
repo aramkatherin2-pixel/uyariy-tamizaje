@@ -51,10 +51,11 @@ class BarraPasos(BoxLayout):
 
 
 class PantallaRegistro(Screen):
-    def __init__(self, bd, al_guardar, al_historial, al_calibrar=None, **kw):
+    def __init__(self, bd, al_guardar, al_historial, al_calibrar=None, texto_calibracion=None, **kw):
         super().__init__(**kw)
         self.bd = bd
         self.al_calibrar = al_calibrar        # abre la calibración de audífonos (Paso 10)
+        self.texto_calibracion = texto_calibracion   # función: estado de la calibración de audífonos
         self.al_guardar = al_guardar          # función(paciente_dict, codigo)
         self.al_historial = al_historial
         raiz = BoxLayout(orientation="vertical")
@@ -71,18 +72,18 @@ class PantallaRegistro(Screen):
 
         # --------- barra de acciones
         acciones = BoxLayout(size_hint_y=None, height=dp(62), padding=(dp(14), dp(8)), spacing=dp(10))
-        b_hist = E.boton("Historial de pacientes", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(210))
+        b_hist = E.boton("Historial", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(140))
         b_hist.bind(on_release=lambda *_: self.al_historial())
-        b_buscar = E.boton("Buscar por C.I.", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(160))
+        b_buscar = E.boton("Buscar por C.I.", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(150))
         b_buscar.bind(on_release=self.buscar_ci)
-        b_cal = E.boton("Calibrar audífonos", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(180))
+        b_cal = E.boton("Calibrar audífonos", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(170))
         b_cal.bind(on_release=lambda *_: self.al_calibrar and self.al_calibrar())
-        self.mensaje = Label(text="[color=c9353b]*[/color] Campos obligatorios", markup=True, font_size="14sp",
+        self.mensaje = Label(text="[color=c9353b]*[/color] Campos obligatorios", markup=True, font_size="13sp",
                              color=E.GRIS, halign="center", valign="middle")
         self.mensaje.bind(size=lambda w, s: setattr(w, "text_size", s))
-        b_limpiar = E.boton("Nuevo / limpiar", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(150))
+        b_limpiar = E.boton("Nuevo / limpiar", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(140))
         b_limpiar.bind(on_release=lambda *_: self.limpiar())
-        b_guardar = E.boton("Guardar y continuar  >", E.VERDE, bold=True, size_hint_x=None, width=dp(250))
+        b_guardar = E.boton("Guardar y continuar  >", E.VERDE, bold=True, size_hint_x=None, width=dp(230))
         b_guardar.bind(on_release=self.guardar)
         for w in (b_hist, b_buscar, b_cal, self.mensaje, b_limpiar, b_guardar):
             acciones.add_widget(w)
@@ -307,6 +308,15 @@ class PantallaRegistro(Screen):
         self.mensaje.text = texto
         self.mensaje.color = color
 
+    def on_leave(self, *_):
+        # al salir, se quita el foco de los campos (cierra el teclado y la selección de texto)
+        for w in self.walk():
+            if hasattr(w, "focus") and hasattr(w, "cancel_selection"):
+                w.cancel_selection()
+                w.focus = False
+
     def on_pre_enter(self, *_):
+        if self.texto_calibracion:            # estado actual de la calibración de los audífonos
+            self.audifonos.text = self.texto_calibracion()
         self.fecha_eval.text = datetime.now().strftime("%d/%m/%Y  %H:%M")
         self.codigo.text = self.bd.nuevo_codigo()
