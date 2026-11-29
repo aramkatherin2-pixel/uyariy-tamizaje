@@ -7,6 +7,8 @@ Controles de calidad:
   - Pruebas trampa: algunas presentaciones son en silencio (detecta respuestas falsas).
   - Toques fuera de tiempo: se cuentan como falsas alarmas.
   - Re-test a 1 kHz al final de cada oído (consistencia test-retest).
+Modo calibración (Paso 10): protocolo completo, ambos oídos y búsqueda hasta -40 dB HL,
+para medir a voluntarios jóvenes sin problemas de oído (calibración biológica).
 Oídos a evaluar: Ambos (por defecto), solo Derecho o solo Izquierdo.
 Con "Ambos" se empieza por el oído que oye mejor (ASHA, 2005), según el "Oído con más
 dificultad" del registro: si refiere dificultad en el derecho, se empieza por el izquierdo.
@@ -23,6 +25,7 @@ from ..audio.calibracion import NivelFueraDeRango
 from ..audio.motor import Enmascaramiento, Estimulo
 from ..clinica import clasificacion as C
 from ..clinica import seguridad as S
+from ..audio.calibracion_bio import MINIMO_CAL
 from ..clinica.hughson import HughsonWestlake, fiabilidad
 from .audiograma import Audiograma
 from .banco_audio import GrupoOpciones, boton, fondo, texto
@@ -47,6 +50,7 @@ class PantallaAutomatica(Screen):
         self.protocolo = "rapido"
         self.primero = "D"                      # oído con el que empieza la prueba (con "Ambos")
         self.oidos = "DI"                       # "DI" = ambos, "D" = solo derecho, "I" = solo izquierdo
+        self.calibracion = False                # True = midiendo a un voluntario para calibrar audífonos
         self.azar = random.Random()
         self._reiniciar_datos()
 
@@ -54,7 +58,7 @@ class PantallaAutomatica(Screen):
         fondo(raiz, FONDO)
 
         cab = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-        volver = boton("<  Manual", size_hint_x=None, width=dp(120))
+        volver = self.btn_volver = boton("<  Manual", size_hint_x=None, width=dp(120))
         volver.bind(on_release=lambda *_: self._salir())
         self.lbl_titulo = texto("[b]Audiometría automática[/b]  ·  Hughson-Westlake (2 de 3)", "16sp", (1, 1, 1, 1))
         cab.add_widget(volver)
@@ -121,7 +125,17 @@ class PantallaAutomatica(Screen):
         self.retest = {}               # oido -> (primero, segundo)
         self._eventos = []
 
-    def preparar(self, paciente):
+    def preparar(self, paciente, calibracion=False):
+        self.calibracion = calibracion
+        self.btn_volver.text = "<  Volver" if calibracion else "<  Manual"
+        if calibracion:
+            # voluntario para la calibración biológica: siempre completo y ambos oídos, empezando por el derecho
+            self.protocolo, self.oidos, self.primero = "completo", "DI", "D"
+            self._reiniciar()
+            self.lbl_titulo.text = (f"[b]Calibración de audífonos[/b]  ·  voluntario  ·  "
+                                    f"[color=8fa0b0]{paciente.get('nombres', '')}[/color]")
+            return
+        self.protocolo = "rapido"
         # empieza por el oído que oye mejor: si el paciente refiere dificultad en el derecho,
         # se empieza por el izquierdo; en los demás casos (izquierdo, ambos, ninguno), por el derecho
         self.primero = "I" if paciente.get("oido_dificultad", "") == "Derecho" else "D"
@@ -205,7 +219,8 @@ class PantallaAutomatica(Screen):
         self.actual = self.cola.pop(0)
         o, f, _ = self.actual
         # seguridad: la prueba automática nunca pasa del límite seguro (80 dB HL)
-        self.hw = HughsonWestlake(min(self.motor.maximo(f, o), S.LIMITE_SEGURO))
+        self.hw = HughsonWestlake(min(self.motor.maximo(f, o), S.LIMITE_SEGURO),
+                                  minimo=MINIMO_CAL if self.calibracion else -10)
         self._programar(1.0, self._presentar)
 
     def _presentar(self):
@@ -301,6 +316,8 @@ class PantallaAutomatica(Screen):
             orden = self._orden()
             lado = (f"Ambos oídos: primero el {nombre[orden[0]]}, luego el {nombre[orden[1]]}"
                     if len(orden) == 2 else f"Solo el oído {nombre[orden[0]]}")
+            if self.calibracion:
+                lado = "Calibración: protocolo completo (8 frecuencias), ambos oídos"
             t, c = (f"{lado}. Explique: «Toque el botón cada vez que escuche un sonido, "
                     "aunque sea muy suave». Luego presione INICIAR."), PANEL
         elif self.estado == "fin":
@@ -321,7 +338,7 @@ class PantallaAutomatica(Screen):
         # el protocolo solo se puede cambiar antes de iniciar
         for b in list(self.grupo_prot.botones.values()) + list(self.grupo_oido.botones.values()):
             b.background_disabled_normal = b.background_disabled_down = ""
-            b.disabled = self.estado != "listo"
+            b.disabled = self.estado != "listo" or self.calibracion
         ok, msj = fiabilidad(self.trampas, self.falsos_trampa, self.falsos_fuera, list(self.retest.values()))
         self.lbl_calidad.text = (f"Presentaciones: {self.presentaciones}  ·  Trampas: {self.trampas} "
                                  f"(respondió {self.falsos_trampa})  ·  Toques sin estímulo: {self.falsos_fuera}  ·  "

@@ -51,9 +51,10 @@ class BarraPasos(BoxLayout):
 
 
 class PantallaRegistro(Screen):
-    def __init__(self, bd, al_guardar, al_historial, **kw):
+    def __init__(self, bd, al_guardar, al_historial, al_calibrar=None, **kw):
         super().__init__(**kw)
         self.bd = bd
+        self.al_calibrar = al_calibrar        # abre la calibración de audífonos (Paso 10)
         self.al_guardar = al_guardar          # función(paciente_dict, codigo)
         self.al_historial = al_historial
         raiz = BoxLayout(orientation="vertical")
@@ -74,6 +75,8 @@ class PantallaRegistro(Screen):
         b_hist.bind(on_release=lambda *_: self.al_historial())
         b_buscar = E.boton("Buscar por C.I.", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(160))
         b_buscar.bind(on_release=self.buscar_ci)
+        b_cal = E.boton("Calibrar audífonos", E.BOTON_CLARO, E.TINTA, size_hint_x=None, width=dp(180))
+        b_cal.bind(on_release=lambda *_: self.al_calibrar and self.al_calibrar())
         self.mensaje = Label(text="[color=c9353b]*[/color] Campos obligatorios", markup=True, font_size="14sp",
                              color=E.GRIS, halign="center", valign="middle")
         self.mensaje.bind(size=lambda w, s: setattr(w, "text_size", s))
@@ -81,7 +84,7 @@ class PantallaRegistro(Screen):
         b_limpiar.bind(on_release=lambda *_: self.limpiar())
         b_guardar = E.boton("Guardar y continuar  >", E.VERDE, bold=True, size_hint_x=None, width=dp(250))
         b_guardar.bind(on_release=self.guardar)
-        for w in (b_hist, b_buscar, self.mensaje, b_limpiar, b_guardar):
+        for w in (b_hist, b_buscar, b_cal, self.mensaje, b_limpiar, b_guardar):
             acciones.add_widget(w)
         raiz.add_widget(acciones)
         self.add_widget(raiz)
