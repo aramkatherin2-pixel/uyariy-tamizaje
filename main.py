@@ -41,7 +41,8 @@ class UyariyApp(App):
 
         self.sm = ScreenManager(transition=NoTransition())
         self.registro = PantallaRegistro(self.bd, self.ir_audio, lambda: self.ir("historial"),
-                                         al_calibrar=lambda: self.ir("calibracion"), name="registro")
+                                         al_calibrar=lambda: self.ir("calibracion"),
+                                         texto_calibracion=lambda: self.texto_calibracion(corto=True), name="registro")
         self.historial = PantallaHistorial(self.bd, self.user_data_dir, lambda: self.ir("registro"), self.nuevo_control,
                                            name="historial")
         self.ambiente = PantallaAmbiente(self.user_data_dir, lambda: self.ir("registro"), self.fin_ambiente,
@@ -115,13 +116,24 @@ class UyariyApp(App):
 
     def guardar_y_ver(self, codigo, datos):
         """Guarda los resultados y abre la pantalla de resultados e informe."""
-        datos = dict(datos, ambiente=self.ruido)
+        datos = dict(datos, ambiente=self.ruido, audifonos=self.texto_calibracion(corto=True))
         ok = self.bd.guardar_resultados(codigo, datos)
         if ok:
             paciente, _ = self.paciente
             self.resultados.mostrar(paciente, codigo, datos)
             self.ir("resultados")
         return ok
+
+    def texto_calibracion(self, corto=False):
+        """Estado de la calibración de los audífonos (registro y, en corto, informe PDF)."""
+        cal = self.motor.calibracion
+        if cal.metodo != "biologica":
+            return "Sin calibrar" if corto else "Sin calibrar (valores iniciales)"
+        fecha = cal.fecha[:10] if cal.fecha else ""
+        if corto:                                     # cabe en la columna del PDF
+            n = "".join(c for c in cal.nombre if c.isdigit()) or "?"
+            return f"Cal. biológica, {n} vol. ({fecha})"
+        return f"{cal.nombre} · {fecha}" if fecha else cal.nombre
 
     def on_pause(self):
         self.motor.detener()
