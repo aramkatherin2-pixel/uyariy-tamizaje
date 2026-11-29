@@ -3,6 +3,7 @@ Uyariy - Audiómetro de tamizaje para tableta.
 
 Paso 9: Registro -> Ruido ambiental -> Audiometría manual o automática -> Resultados e informe PDF
         + Historial con exportar / importar respaldos (tablet <-> laptop).
+Paso 10: Calibración biológica de los audífonos (voluntarios con la prueba automática).
 Ejecutar:  python main.py
 """
 import os
@@ -18,6 +19,7 @@ from uyariy.datos.pacientes import BaseDatos
 from uyariy.ui.ambiente import PantallaAmbiente
 from uyariy.ui.automatica import PantallaAutomatica
 from uyariy.ui.banco_audio import PantallaAudio
+from uyariy.ui.calibracion_bio import PantallaCalibracionBio
 from uyariy.ui.historial import PantallaHistorial
 from uyariy.ui.registro import PantallaRegistro
 from uyariy.ui.resultados import PantallaResultados
@@ -38,18 +40,24 @@ class UyariyApp(App):
         self.ruido = None                       # resultado de la medición de ruido ambiental
 
         self.sm = ScreenManager(transition=NoTransition())
-        self.registro = PantallaRegistro(self.bd, self.ir_audio, lambda: self.ir("historial"), name="registro")
+        self.registro = PantallaRegistro(self.bd, self.ir_audio, lambda: self.ir("historial"),
+                                         al_calibrar=lambda: self.ir("calibracion"), name="registro")
         self.historial = PantallaHistorial(self.bd, self.user_data_dir, lambda: self.ir("registro"), self.nuevo_control,
                                            name="historial")
         self.ambiente = PantallaAmbiente(self.user_data_dir, lambda: self.ir("registro"), self.fin_ambiente,
                                          name="ambiente")
         self.audio = PantallaAudio(self.motor, lambda: self.ir("registro"), self.guardar_y_ver,
                                    self.ir_automatica, name="audio")
-        self.auto = PantallaAutomatica(self.motor, self.fin_automatica, lambda: self.ir("audio"), name="auto")
+        self.auto = PantallaAutomatica(self.motor, self.fin_automatica, self.volver_de_automatica, name="auto")
+        self.calbio = PantallaCalibracionBio(self.motor, ruta_cal, os.path.join(self.user_data_dir,
+                                             "calibracion_voluntarios.json"), lambda: self.ir("registro"),
+                                             self.medir_voluntario, name="calibracion")
+        self.voluntario = None                  # (nombre, edad) mientras se mide para calibrar
         self.resultados = PantallaResultados(self.bd, self.user_data_dir, lambda: self.ir("audio"),
                                              lambda: self.ir("registro"), name="resultados")
         self.codigo_auto = None
-        for p in (self.registro, self.historial, self.ambiente, self.audio, self.auto, self.resultados):
+        for p in (self.registro, self.historial, self.ambiente, self.audio, self.auto, self.resultados,
+                  self.calbio):
             self.sm.add_widget(p)
         return self.sm
 
@@ -82,8 +90,28 @@ class UyariyApp(App):
         self.ir("auto")
 
     def fin_automatica(self, umbrales, info):
+        if self.voluntario:                     # calibración de audífonos
+            nombre, edad = self.voluntario
+            self.voluntario = None
+            self.calbio.agregar_resultado(umbrales, info, nombre, edad)
+            self.ir("calibracion")
+            return
         self.audio.banco.cargar_automatico(umbrales, info)
         self.ir("audio")
+
+    def volver_de_automatica(self):
+        if self.voluntario:
+            self.voluntario = None
+            self.ir("calibracion")
+        else:
+            self.ir("audio")
+
+    def medir_voluntario(self, nombre, edad):
+        """Desde la calibración: prueba automática completa a un voluntario."""
+        self.voluntario = (nombre, edad)
+        self.codigo_auto = None                 # el próximo paciente vuelve a empezar desde cero
+        self.auto.preparar({"nombres": nombre}, calibracion=True)
+        self.ir("auto")
 
     def guardar_y_ver(self, codigo, datos):
         """Guarda los resultados y abre la pantalla de resultados e informe."""
