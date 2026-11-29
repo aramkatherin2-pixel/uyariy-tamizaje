@@ -102,7 +102,8 @@ class Informe:
         der = [("Motivo", p.get("motivo") or "-"), ("Establecimiento", p.get("establecimiento") or "-"),
                ("Evaluador", p.get("evaluador") or "-"),
                ("Método", "Automático (Hughson-Westlake)" if self.extra.get("metodo") == "automatico"
-                else "Manual")]
+                else "Manual"),
+               ("Audífonos", self.extra.get("audifonos") or "-")]
         y0 = self.y
         for col, filas in ((M, izq), (M + 265, der)):
             y = y0
@@ -110,7 +111,7 @@ class Informe:
                 d.texto(col, y, etiqueta, 8, False, GRIS)
                 d.texto(col + 78, y, str(valor)[:48], 9.5, etiqueta == "Paciente")
                 y += 14
-        self.y = y0 + 4 * 14 + 4
+        self.y = y0 + max(len(izq), len(der)) * 14 + 4
 
     def _audiograma(self, x, y, w, h, oido):
         d, col = self.doc, COLOR_OIDO[oido]
