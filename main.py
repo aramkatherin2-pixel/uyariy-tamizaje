@@ -4,6 +4,9 @@ Uyariy - Audiómetro de tamizaje para tableta.
 Paso 9: Registro -> Ruido ambiental -> Audiometría manual o automática -> Resultados e informe PDF
         + Historial con exportar / importar respaldos (tablet <-> laptop).
 Paso 10: Calibración biológica de los audífonos (voluntarios con la prueba automática).
+Paso 11: Prueba de deterioro tonal (Carhart) desde el panel manual.
+Paso 12: Correcciones de campo (01/12/2026): REPETIR si la prueba es poco confiable,
+         el enmascaramiento se apaga al cambiar de paciente y "ruido no medido" en resultados.
 Ejecutar:  python main.py
 """
 import os
@@ -20,6 +23,7 @@ from uyariy.ui.ambiente import PantallaAmbiente
 from uyariy.ui.automatica import PantallaAutomatica
 from uyariy.ui.banco_audio import PantallaAudio
 from uyariy.ui.calibracion_bio import PantallaCalibracionBio
+from uyariy.ui.deterioro import PantallaDeterioro
 from uyariy.ui.historial import PantallaHistorial
 from uyariy.ui.registro import PantallaRegistro
 from uyariy.ui.resultados import PantallaResultados
@@ -48,7 +52,9 @@ class UyariyApp(App):
         self.ambiente = PantallaAmbiente(self.user_data_dir, lambda: self.ir("registro"), self.fin_ambiente,
                                          name="ambiente")
         self.audio = PantallaAudio(self.motor, lambda: self.ir("registro"), self.guardar_y_ver,
-                                   self.ir_automatica, name="audio")
+                                   self.ir_automatica, self.ir_deterioro, name="audio")
+        self.deterioro = PantallaDeterioro(self.motor, self.guardar_deterioro, lambda: self.ir("audio"),
+                                           name="deterioro")
         self.auto = PantallaAutomatica(self.motor, self.fin_automatica, self.volver_de_automatica, name="auto")
         self.calbio = PantallaCalibracionBio(self.motor, ruta_cal, os.path.join(self.user_data_dir,
                                              "calibracion_voluntarios.json"), lambda: self.ir("registro"),
@@ -58,7 +64,7 @@ class UyariyApp(App):
                                              lambda: self.ir("registro"), name="resultados")
         self.codigo_auto = None
         for p in (self.registro, self.historial, self.ambiente, self.audio, self.auto, self.resultados,
-                  self.calbio):
+                  self.calbio, self.deterioro):
             self.sm.add_widget(p)
         return self.sm
 
@@ -99,6 +105,16 @@ class UyariyApp(App):
             return
         self.audio.banco.cargar_automatico(umbrales, info)
         self.ir("audio")
+
+    def ir_deterioro(self):
+        """Desde el panel: prueba de deterioro tonal con los umbrales ya medidos."""
+        paciente, _ = self.paciente
+        b = self.audio.banco
+        self.deterioro.preparar(paciente, b.umbrales, b.deterioro)
+        self.ir("deterioro")
+
+    def guardar_deterioro(self, resultado):
+        self.audio.banco.estado("Deterioro tonal guardado. Se incluirá al presionar Guardar resultados.")
 
     def volver_de_automatica(self):
         if self.voluntario:
