@@ -14,6 +14,7 @@ from ..audio.ruido import texto_informe
 from .. import __version__
 from ..clinica import clasificacion as C
 from ..clinica import interpretacion as I
+from ..clinica.deterioro import texto_resultado
 from .pdf import CM, DocumentoPDF
 
 M = 1.5 * CM                                   # margen
@@ -23,6 +24,7 @@ ROJO = (0.80, 0.16, 0.18)
 AZUL = (0.15, 0.36, 0.80)
 COLOR_OIDO = {"D": ROJO, "I": AZUL}
 COLOR_VEREDICTO = {"PASA": (0.18, 0.60, 0.35), "CONTROL": (0.85, 0.62, 0.10), "REFERIR": (0.79, 0.21, 0.23),
+                   "REPETIR": (0.90, 0.45, 0.10),
                    "INCOMPLETO": (0.45, 0.48, 0.52)}
 BANANA = {125: (5, 30), 250: (12, 45), 500: (20, 57), 1000: (22, 62), 2000: (18, 58),
           4000: (15, 50), 8000: (10, 43)}
@@ -54,7 +56,8 @@ class Informe:
         self.observaciones = list(observaciones)
         self.nota = (nota or "").strip()
         self.fecha = self.extra.get("fecha") or datetime.now().isoformat(timespec="minutes")
-        self.r = I.interpretar(self.umb["D"], self.umb["I"], self.p.get("edad"), self.p.get("antecedentes", []))
+        self.r = I.interpretar(self.umb["D"], self.umb["I"], self.p.get("edad"), self.p.get("antecedentes", []),
+                               I.es_confiable(self.extra.get("fiabilidad")))
         self.verif = codigo_verificacion(codigo, self.umb, self.fecha)
         self.doc = DocumentoPDF(f"Informe de tamizaje auditivo {codigo}")
         self.y = M
@@ -235,6 +238,7 @@ class Informe:
     def _observaciones(self):
         self._titulo_seccion("Observaciones del evaluador")
         lineas = [texto_informe(self.extra.get("ambiente"))]
+        lineas += [texto_resultado(d) for d in self.extra.get("deterioro") or []]
         if self.observaciones:
             lineas.append("  ·  ".join(self.observaciones))
         if self.nota:
