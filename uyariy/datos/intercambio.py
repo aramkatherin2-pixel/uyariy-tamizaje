@@ -81,7 +81,8 @@ def exportar_csv(bd, ruta):
         for f in filas:
             res = _json(f["resultados"], None) or {}
             umb = {o: C.desde_json((res.get("umbrales") or {}).get(o)) for o in ("D", "I")}
-            r = I.interpretar(umb["D"], umb["I"], f["edad"], _json(f["antecedentes"], [])) if res else None
+            r = (I.interpretar(umb["D"], umb["I"], f["edad"], _json(f["antecedentes"], []),
+                               I.es_confiable(res.get("fiabilidad"))) if res else None)
             ev = r["evaluacion"] if r else {"veredicto": "", "pta": {}, "grado": {}}
 
             def num(v):
