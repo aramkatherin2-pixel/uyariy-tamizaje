@@ -89,6 +89,9 @@ def recomendaciones(veredicto, edad=None, patrones=()):
         rec.append("Audición dentro de lo normal. Repetir el tamizaje en 1 año.")
     elif veredicto == "CONTROL":
         rec.append("Repetir el tamizaje en 6 meses. Revisar los oídos (otoscopia) en el centro de salud.")
+    elif veredicto == "REPETIR":
+        rec.append("Respuestas poco confiables: explicar de nuevo la prueba y repetirla en un ambiente "
+                   "silencioso antes de dar un resultado.")
     elif veredicto == "REFERIR":
         rec.append("Referir a otorrinolaringología / audiología para una evaluación auditiva completa.")
         if nino:
@@ -104,9 +107,14 @@ def recomendaciones(veredicto, edad=None, patrones=()):
     return rec
 
 
-def interpretar(umb_d, umb_i, edad=None, antecedentes=()):
+def es_confiable(fiabilidad):
+    """False solo si la prueba automática marcó respuestas poco confiables (el modo manual no tiene)."""
+    return not (fiabilidad and fiabilidad.get("confiable") is False)
+
+
+def interpretar(umb_d, umb_i, edad=None, antecedentes=(), confiable=True):
     """Todo lo que necesita la pantalla de resultados y el informe PDF."""
-    ev = C.evaluar(umb_d, umb_i, edad, antecedentes)
+    ev = C.evaluar(umb_d, umb_i, edad, antecedentes, confiable)
     pat = {"D": configuracion(umb_d, edad), "I": configuracion(umb_i, edad)}
     pd, est_d = ama_monoaural(umb_d)
     pi, est_i = ama_monoaural(umb_i)

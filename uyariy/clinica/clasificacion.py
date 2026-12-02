@@ -4,6 +4,7 @@ Interpretación del audiograma de tamizaje (vía aérea).
 - Promedio tonal (PTA) de 500, 1000, 2000 y 4000 Hz.
 - Grado de pérdida según la OMS (World Report on Hearing, 2021).
 - Veredicto de tamizaje: PASA / CONTROL / REFERIR, con sus motivos.
+  Si la prueba automática fue poco confiable, PASA o CONTROL se cambian por REPETIR (Paso 12).
 - Avisos de enmascaramiento (atenuación interaural de auriculares supraaurales ~40 dB).
 
 Umbrales: diccionario {frecuencia: Umbral}. Un umbral "sin respuesta" (nr) significa
@@ -76,8 +77,10 @@ def avisos_enmascaramiento(umb_d, umb_i):
     return avisos
 
 
-def evaluar(umb_d, umb_i, edad=None, antecedentes=()):
-    """Interpreta los dos audiogramas. Devuelve un diccionario con el resultado."""
+def evaluar(umb_d, umb_i, edad=None, antecedentes=(), confiable=True):
+    """Interpreta los dos audiogramas. Devuelve un diccionario con el resultado.
+    confiable=False (respuestas falsas o re-test que no coincide): un resultado normal o leve
+    no se puede creer, así que el veredicto pasa a REPETIR; un REFERIR se mantiene."""
     p = {"D": pta(umb_d), "I": pta(umb_i)}
     g = {o: grado(v)[0] for o, v in p.items()}
     fl = {"D": pta_fletcher(umb_d), "I": pta_fletcher(umb_i)}
@@ -108,6 +111,13 @@ def evaluar(umb_d, umb_i, edad=None, antecedentes=()):
         motivos.append("Pérdida leve: control en 6 meses y medidas de protección auditiva")
     else:
         motivos.append("Audición normal: control en 1 año")
+
+    if not confiable:
+        if veredicto == "REFERIR":
+            motivos.append("Respuestas poco confiables")
+        else:
+            veredicto = "REPETIR"
+            motivos = ["Respuestas poco confiables: repetir la prueba"]
 
     return {"pta": p, "fletcher": fl, "grado": g, "veredicto": veredicto, "motivos": motivos,
             "avisos": avisos_enmascaramiento(umb_d, umb_i)}
