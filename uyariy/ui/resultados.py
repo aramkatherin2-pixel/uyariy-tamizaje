@@ -19,6 +19,7 @@ from kivy.uix.togglebutton import ToggleButton
 from ..audio.ruido import texto_informe
 from ..clinica import clasificacion as C
 from ..clinica import interpretacion as I
+from ..clinica.deterioro import texto_resultado
 from ..informe import archivos as A
 from ..informe.reporte import generar_informe
 from .audiograma import Audiograma
@@ -143,7 +144,7 @@ class PantallaResultados(Screen):
 
     def _resumen(self):
         r = I.interpretar(self.umbrales["D"], self.umbrales["I"], self.paciente.get("edad"),
-                          self.paciente.get("antecedentes", []))
+                          self.paciente.get("antecedentes", []), I.es_confiable(self.datos.get("fiabilidad")))
         ev, ama = r["evaluacion"], r["ama"]
         motivos = "  ·  ".join(ev["motivos"])
         if len(motivos) > 95:
@@ -167,6 +168,11 @@ class PantallaResultados(Screen):
         if amb and amb.get("leq") is not None:
             col = {"verde": "5fd38d", "ambar": "ffc35a", "rojo": "ff8a80"}.get(amb.get("estado"), "cfd8dc")
             t.append(f"[color={col}]{texto_informe(amb)}[/color]")
+        else:                                   # Paso 12: que se note si se omitió la medición
+            t.append(f"[color=ffc35a]{texto_informe(amb)}[/color]")
+        for d in self.datos.get("deterioro") or []:
+            col = "ff8a80" if d["deterioro"] >= 30 else ("ffc35a" if d["deterioro"] >= 10 else "cfd8dc")
+            t.append(f"[color={col}]{texto_resultado(d)}[/color]")
         t.append("\n[b]INTERPRETACIÓN AUTOMÁTICA[/b]")
         hallazgos = [f"Oído {'derecho' if o == 'D' else 'izquierdo'}: {p}" for o in ("D", "I")
                      for p in r["patrones"][o]]

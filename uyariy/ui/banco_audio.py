@@ -26,6 +26,7 @@ from ..audio.calibracion import NivelFueraDeRango
 from ..audio.generador import FRECUENCIAS_ESTANDAR
 from ..audio.motor import Enmascaramiento, Estimulo
 from ..clinica import clasificacion as C
+from ..clinica import interpretacion as I
 from ..clinica import seguridad as S
 from .audiograma import Audiograma
 from .estilo import AMBAR, AZUL, GRIS_BTN, ROJO, TEXTO_SUAVE, VERDE
@@ -35,6 +36,7 @@ from .panel import (AMARILLO, AZUL_I, NARANJA, PLACA, ROJO_D, TINTA_PLACA, Boton
 # Orden clínico de evaluación: 1 kHz, agudos, luego graves
 ORDEN_FRECUENCIAS = [1000, 2000, 3000, 4000, 6000, 8000, 500, 250, 125, 750, 1500]
 COLOR_VEREDICTO = {"PASA": VERDE, "CONTROL": (0.85, 0.62, 0.10, 1), "REFERIR": ROJO,
+                   "REPETIR": (0.90, 0.45, 0.10, 1),
                    "INCOMPLETO": (0.30, 0.32, 0.36, 1)}
 NOMBRE_ESTIMULO = {"tono": "Tono puro", "warble": "Warble", "nbn": "Ruido banda estrecha",
                    "banda_ancha": "Ruido banda ancha"}
@@ -126,8 +128,10 @@ def bloque(titulo, teclas, peso=1):
 
 # ---------------------------------------------------------------- consola
 class BancoAudio(BoxLayout):
-    def __init__(self, motor, al_volver=None, al_guardar=None, al_auto=None, **kw):
+    def __init__(self, motor, al_volver=None, al_guardar=None, al_auto=None, al_deterioro=None, **kw):
         super().__init__(orientation="vertical", padding=dp(8), spacing=dp(6), **kw)
+        self.al_deterioro = al_deterioro        # abre la prueba de deterioro tonal
+        self.deterioro = []                     # resultados de deterioro tonal de este paciente
         fondo(self, (0.12, 0.13, 0.14, 1))
         self.motor = motor
         self.al_volver = al_volver
@@ -154,9 +158,12 @@ class BancoAudio(BoxLayout):
         self.btn_auto = boton("AUTOMÁTICO", NARANJA, bold=True, size_hint_x=None, width=dp(150))
         self.btn_auto.color = (0.15, 0.10, 0.02, 1)
         self.btn_auto.bind(on_release=self._abrir_auto)
+        self.btn_deterioro = boton("Deterioro tonal", (0.45, 0.33, 0.70, 1), bold=True, size_hint_x=None,
+                                   width=dp(160))
+        self.btn_deterioro.bind(on_release=self._abrir_deterioro)
         self.btn_guardar_todo = boton("Guardar resultados", AZUL, bold=True, size_hint_x=None, width=dp(200))
         self.btn_guardar_todo.bind(on_release=self._guardar_resultados)
-        for w in (volver, self.lbl_paciente, self.btn_auto, self.btn_guardar_todo):
+        for w in (volver, self.lbl_paciente, self.btn_deterioro, self.btn_auto, self.btn_guardar_todo):
             cab.add_widget(w)
         self.add_widget(cab)
 
@@ -470,7 +477,7 @@ class BancoAudio(BoxLayout):
 
     def resultado(self):
         r = C.evaluar(self.umbrales["D"], self.umbrales["I"], self.paciente.get("edad"),
-                      self.paciente.get("antecedentes", []))
+                      self.paciente.get("antecedentes", []), I.es_confiable(self.fiabilidad))
         if self.fiabilidad and not self.fiabilidad["confiable"]:
             r["avisos"] = r["avisos"] + ["Poco confiable: " + "; ".join(self.fiabilidad["mensajes"])]
         return r
@@ -483,6 +490,14 @@ class BancoAudio(BoxLayout):
             return
         if self.al_auto:
             self.al_auto()
+
+    def _abrir_deterioro(self, *_):
+        self._parar(silencioso=True)
+        if not self.codigo:
+            self.estado("[!] Primero registra un paciente.")
+            return
+        if self.al_deterioro:
+            self.al_deterioro()
 
     def cargar_automatico(self, umbrales, info):
         """Recibe los umbrales de la prueba automática para revisarlos y guardarlos."""
@@ -501,6 +516,7 @@ class BancoAudio(BoxLayout):
         datos = dict(r, umbrales={o: C.a_json(u) for o, u in self.umbrales.items()},
                      estimulo=self.est.tipo, calibracion=self.motor.calibracion.nombre,
                      metodo=self.metodo, fiabilidad=self.fiabilidad, exposicion=self.expo.a_dict(),
+                     deterioro=list(self.deterioro),
                      fecha=datetime.now().isoformat(timespec="minutes"))
         ok = self.al_guardar(self.codigo, datos) if self.al_guardar else False
         self.estado(f"Resultados guardados en {self.codigo}: {r['veredicto']}" if ok else "[!] No se pudo guardar.")
@@ -558,10 +574,13 @@ class BancoAudio(BoxLayout):
         self.paciente, self.codigo = p, codigo
         self.umbrales = {"D": {}, "I": {}}
         self.metodo, self.fiabilidad = "manual", None
+        self.deterioro = []
         self._parar(silencioso=True)
         self.expo = S.Exposicion()
         self.alto_confirmado = False
         self.est.dbhl = 30                     # siempre empieza en un nivel seguro
+        self.enm.activo = False                # Paso 12: el enmascaramiento no pasa al siguiente paciente
+        self.enm.dbem = 40
         nombre = f"{p['nombres']} {p.get('ap_paterno', '')} {p.get('ap_materno', '')}".split()
         self.lbl_paciente.text = (f"[b]{' '.join(nombre)}[/b]  ·  {p.get('edad', '')} años  ·  "
                                   f"{'Femenino' if p.get('sexo') == 'F' else 'Masculino'}\n"
@@ -580,9 +599,9 @@ class BancoAudio(BoxLayout):
 
 
 class PantallaAudio(Screen):
-    def __init__(self, motor, al_volver, al_guardar=None, al_auto=None, **kw):
+    def __init__(self, motor, al_volver, al_guardar=None, al_auto=None, al_deterioro=None, **kw):
         super().__init__(**kw)
-        self.banco = BancoAudio(motor, al_volver, al_guardar, al_auto)
+        self.banco = BancoAudio(motor, al_volver, al_guardar, al_auto, al_deterioro)
         self.add_widget(self.banco)
 
     def on_leave(self, *_):
