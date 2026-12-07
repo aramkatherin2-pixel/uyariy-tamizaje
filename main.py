@@ -35,6 +35,7 @@ Window.softinput_mode = "below_target"   # el teclado no tapa el campo que se es
 
 class UyariyApp(App):
     title = "Uyariy"
+    icon = "icono.png"   # logo de Uyariy en la ventana (en Android lo pone buildozer.spec)
 
     def build(self):
         ruta_cal = os.path.join(self.user_data_dir, "calibracion.json")
