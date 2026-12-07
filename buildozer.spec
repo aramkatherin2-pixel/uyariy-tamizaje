@@ -4,6 +4,9 @@ package.name = uyariy
 package.domain = bo.univalle
 source.dir = .
 source.include_exts = py,png,jpg,kv,json,wav
+icon.filename = %(source.dir)s/icono.png
+presplash.filename = %(source.dir)s/presplash.png
+android.presplash_color = #0D3B40
 source.exclude_dirs = .venv,tests,bin,.buildozer,__pycache__,.pytest_cache
 version = 0.8.1
 requirements = python3,kivy==2.3.1,numpy,pyjnius,sqlite3
