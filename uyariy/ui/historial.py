@@ -1,5 +1,7 @@
-"""Pantalla: historial de pacientes evaluados (búsqueda, exportar e importar respaldos)."""
+"""Pantalla: historial de pacientes evaluados (búsqueda, exportar, importar y eliminar)."""
 import os
+
+from kivy.app import App
 
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
@@ -14,8 +16,8 @@ from ..datos import transferencia as T
 from . import estilo as E
 from .registro import BarraPasos
 
-COLUMNAS = [("Código", 0.15), ("Fecha", 0.15), ("Paciente", 0.24), ("C.I.", 0.11),
-            ("Edad", 0.06), ("Sexo", 0.05), ("Comunidad", 0.13), ("", 0.11)]
+COLUMNAS = [("Código", 0.16), ("Fecha", 0.14), ("Paciente", 0.22), ("C.I.", 0.11),
+            ("Edad", 0.05), ("Sexo", 0.05), ("Comunidad", 0.11), ("", 0.11), ("", 0.05)]
 
 
 class PantallaHistorial(Screen):
@@ -45,10 +47,12 @@ class PantallaHistorial(Screen):
         b_resp = E.boton("Exportar respaldo (.json)", E.AZUL, font_size="15sp", bold=True)
         b_csv = E.boton("Exportar a Excel (.csv)", E.VERDE, font_size="15sp", bold=True)
         b_imp = E.boton("Importar respaldo", E.AMBAR, E.TINTA, font_size="15sp", bold=True)
+        b_vac = E.boton("Borrar vacías", E.ROJO, font_size="15sp", bold=True, size_hint_x=0.6)
         b_resp.bind(on_release=lambda *_: self._exportar("respaldo"))
         b_csv.bind(on_release=lambda *_: self._exportar("tabla"))
         b_imp.bind(on_release=lambda *_: self._elegir_archivo())
-        for w in (b_resp, b_csv, b_imp):
+        b_vac.bind(on_release=lambda *_: self._pedir_borrar_vacias())
+        for w in (b_resp, b_csv, b_imp, b_vac):
             datos.add_widget(w)
         raiz.add_widget(datos)
         self.estado = E.etiqueta("", "13sp", E.GRIS, alto=dp(24), padding=(dp(16), 0))
@@ -78,13 +82,17 @@ class PantallaHistorial(Screen):
             fila = BoxLayout(size_hint_y=None, height=dp(40))
             E.fondo(fila, E.BLANCO if i % 2 == 0 else (0.96, 0.97, 0.98, 1))
             nombre = f"{f['nombres']} {f['ap_paterno'] or ''} {f['ap_materno'] or ''}".strip()
-            valores = [f["codigo"], f["fecha"].replace("T", "  "), nombre, f"{f['ci']} {f['ci_ext'] or ''}",
-                       str(f["edad"]), f["sexo"], f["comunidad"] or "—"]
-            for (_, w), v in zip(COLUMNAS[:-1], valores):
-                fila.add_widget(E.etiqueta(v, "14sp", E.TINTA, alto=dp(40), size_hint_x=w))
-            b = E.boton("Control  >", E.VERDE, font_size="14sp", bold=True, size_hint_x=COLUMNAS[-1][1])
+            vacia = self.bd.esta_vacia(f["resultados"])
+            valores = [f["codigo"] + ("  · vacía" if vacia else ""), f["fecha"].replace("T", "  "), nombre,
+                       f"{f['ci']} {f['ci_ext'] or ''}", str(f["edad"]), f["sexo"], f["comunidad"] or "—"]
+            for (_, w), v in zip(COLUMNAS[:-2], valores):
+                fila.add_widget(E.etiqueta(v, "14sp", E.GRIS if vacia else E.TINTA, alto=dp(40), size_hint_x=w))
+            b = E.boton("Control  >", E.VERDE, font_size="14sp", bold=True, size_hint_x=COLUMNAS[-2][1])
             b.bind(on_release=lambda _b, ci=f["ci"], ext=f["ci_ext"]: self._elegir(ci, ext))
             fila.add_widget(b)
+            x = E.boton("X", E.ROJO, font_size="16sp", bold=True, size_hint_x=COLUMNAS[-1][1])
+            x.bind(on_release=lambda _b, c=f["codigo"], n=nombre: self._pedir_borrar(c, n))
+            fila.add_widget(x)
             self.lista.add_widget(fila)
 
     def _elegir(self, ci, ext):
@@ -207,3 +215,62 @@ class PantallaHistorial(Screen):
         texto = X.resumen_texto(r)
         self.estado.text = f"[color=2e9959]Importado: {texto}[/color]"
         self._ventana("Importación terminada", texto + ".", [("Aceptar", E.VERDE, None)])
+
+    # ------------------------------------------------------------------ eliminar
+    @staticmethod
+    def _codigo_en_uso():
+        """Código de la evaluación abierta en este momento (no se borra si está vacía)."""
+        app = App.get_running_app()
+        p = getattr(app, "paciente", None)
+        return p[1] if p else None
+
+    def _respaldo_previo(self):
+        """Antes de borrar guarda un respaldo completo en Documentos/Uyariy/Respaldos."""
+        ruta = os.path.join(self.carpeta, T.nombre_archivo("respaldo"))
+        X.exportar(self.bd, ruta, T.nombre_equipo())
+        texto, _ = T.publicar(ruta)
+        return texto
+
+    def _pedir_borrar(self, codigo, nombre):
+        self._ventana("Eliminar evaluación",
+                      f"¿Eliminar la evaluación [b]{codigo}[/b] de [b]{nombre}[/b]?\n\n"
+                      "Si es la única evaluación del paciente, también se elimina el paciente. "
+                      "Antes de borrar se guarda un respaldo automático.",
+                      [("Eliminar", E.ROJO, lambda: self._borrar(codigo)), ("Cancelar", E.GRIS_BTN, None)],
+                      alto=dp(300))
+
+    def _borrar(self, codigo):
+        try:
+            resp = self._respaldo_previo()
+            n_e, n_p = self.bd.eliminar_evaluacion(codigo)
+        except Exception as e:                               # noqa: BLE001
+            self._error(f"No se pudo eliminar: {e}")
+            return
+        self.refrescar()
+        extra = " y el paciente (ya no tenía otras evaluaciones)" if n_p else ""
+        self.estado.text = f"[color=2e9959]Eliminada {codigo}{extra}. Respaldo previo: {resp}[/color]"
+
+    def _pedir_borrar_vacias(self):
+        en_uso = self._codigo_en_uso()
+        n = len([c for c in self.bd.codigos_vacios() if c != en_uso])
+        if not n:
+            self._ventana("Sin evaluaciones vacías", "No hay evaluaciones vacías para borrar.",
+                          [("Cerrar", E.GRIS_BTN, None)])
+            return
+        self._ventana("Borrar evaluaciones vacías",
+                      f"Hay [b]{n} evaluaciones sin ningún umbral guardado[/b] (se registraron pero no se midió nada).\n\n"
+                      "Se eliminarán, junto con los pacientes que queden sin evaluaciones. "
+                      "Las evaluaciones con resultados no se tocan. Antes se guarda un respaldo automático.",
+                      [("Borrar vacías", E.ROJO, lambda: self._borrar_vacias(en_uso)), ("Cancelar", E.GRIS_BTN, None)],
+                      alto=dp(330))
+
+    def _borrar_vacias(self, en_uso):
+        try:
+            resp = self._respaldo_previo()
+            n_e, n_p = self.bd.eliminar_vacias(excepto=[en_uso] if en_uso else [])
+        except Exception as e:                               # noqa: BLE001
+            self._error(f"No se pudo borrar: {e}")
+            return
+        self.refrescar()
+        self.estado.text = (f"[color=2e9959]Borradas {n_e} evaluaciones vacías y {n_p} pacientes sin evaluaciones. "
+                            f"Respaldo previo: {resp}[/color]")
