@@ -140,10 +140,13 @@ class BaseDatos:
 
     # ------------------------------------------------------------- evaluaciones
     def nuevo_codigo(self, hoy=None):
+        """Siguiente código del año. Usa el número más alto (no la cantidad), para que no se
+        repita un código aunque se hayan eliminado evaluaciones."""
         hoy = hoy or date.today()
-        n = self.con.execute("SELECT COUNT(*) FROM evaluaciones WHERE codigo LIKE ?",
-                             (f"UY-{hoy.year}-%",)).fetchone()[0]
-        return f"UY-{hoy.year}-{n + 1:06d}"
+        prefijo = f"UY-{hoy.year}-"
+        n = self.con.execute("SELECT MAX(CAST(substr(codigo, ?) AS INTEGER)) FROM evaluaciones WHERE codigo LIKE ?",
+                             (len(prefijo) + 1, prefijo + "%")).fetchone()[0] or 0
+        return f"{prefijo}{n + 1:06d}"
 
     def registrar(self, datos, ahora=None):
         """Valida, guarda el paciente y abre una evaluación. Devuelve (paciente_id, codigo)."""
@@ -189,3 +192,39 @@ class BaseDatos:
 
     def total_pacientes(self):
         return self.con.execute("SELECT COUNT(*) FROM pacientes").fetchone()[0]
+
+    # ---------------------------------------------------------------- eliminar
+    @staticmethod
+    def esta_vacia(resultados):
+        """True si la evaluación no tiene ningún umbral guardado (se registró pero no se midió)."""
+        if not resultados:
+            return True
+        r = json.loads(resultados) if isinstance(resultados, str) else resultados
+        umb = r.get("umbrales") or {}
+        return not any(umb.get(o) for o in ("D", "I"))
+
+    def _borrar_pacientes_sin_evaluaciones(self):
+        cur = self.con.execute(
+            "DELETE FROM pacientes WHERE id NOT IN (SELECT DISTINCT paciente_id FROM evaluaciones)")
+        return cur.rowcount
+
+    def eliminar_evaluacion(self, codigo):
+        """Borra una evaluación. Si el paciente queda sin evaluaciones, también lo borra.
+        Devuelve (evaluaciones_borradas, pacientes_borrados)."""
+        n_e = self.con.execute("DELETE FROM evaluaciones WHERE codigo=?", (codigo,)).rowcount
+        n_p = self._borrar_pacientes_sin_evaluaciones() if n_e else 0
+        self.con.commit()
+        return n_e, n_p
+
+    def codigos_vacios(self):
+        filas = self.con.execute("SELECT codigo, resultados FROM evaluaciones").fetchall()
+        return [f["codigo"] for f in filas if self.esta_vacia(f["resultados"])]
+
+    def eliminar_vacias(self, excepto=()):
+        """Borra las evaluaciones sin umbrales (menos las de «excepto») y los pacientes que queden
+        sin evaluaciones. Devuelve (evaluaciones_borradas, pacientes_borrados)."""
+        codigos = [c for c in self.codigos_vacios() if c not in set(excepto)]
+        self.con.executemany("DELETE FROM evaluaciones WHERE codigo=?", [(c,) for c in codigos])
+        n_p = self._borrar_pacientes_sin_evaluaciones() if codigos else 0
+        self.con.commit()
+        return len(codigos), n_p
